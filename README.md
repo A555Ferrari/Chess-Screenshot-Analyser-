@@ -37,12 +37,12 @@ Under "Weitere Optionen" you can set castling rights, copy the FEN, paste your o
 ```
 screenshot ──► crop to the board ──► find grid lines (Sobel) ──► 64 tiles
                                                                     │
-                                   TensorFlow.js CNN classifies ◄───┘
+                          ONNX CNN (onnxruntime-web) classifies ◄───┘
                                                 │
                        FEN ──► chess.js (validation, SAN) ──► Stockfish (Web Worker)
 ```
 
-- **Recognition:** a small convolutional network from [ChessboardFenTensorflowJs](https://github.com/Elucidation/ChessboardFenTensorflowJs), run with TensorFlow.js. It classifies each of the 64 squares.
+- **Recognition:** the piece classifier of [chessvision](https://github.com/harshitpawar64/chessvision), a small convolutional network exported to ONNX and run with [onnxruntime-web](https://github.com/microsoft/onnxruntime). It classifies each of the 64 squares and reports how sure it is; unsure squares get an orange frame. The grid lines are found with the Sobel code from [ChessboardFenTensorflowJs](https://github.com/Elucidation/ChessboardFenTensorflowJs).
 - **Engine:** [stockfish.js](https://github.com/nmrugg/stockfish.js) (Stockfish 10) in a Web Worker. The WebAssembly build is used when possible, with an asm.js fallback.
 - **Rules:** [chess.js](https://github.com/jhlywa/chess.js) validates the position and turns engine moves into readable notation.
 
@@ -50,13 +50,14 @@ screenshot ──► crop to the board ──► find grid lines (Sobel) ──�
 
 Please read this before you trust a move.
 
-- **The recognition model is from 2018.** It was trained on screenshots from Lichess and Chess.com with their standard piece sets. Other piece sets, themes, highlights or a very small board can make it miss or confuse pieces. Always compare the recognized board with your screenshot. This is the weak spot of the project.
+- **Recognition is good, not perfect.** On three test screenshots (Chess.com app with green board, Lichess app with brown board, and a Chess.com board seen from Black) every square was recognized correctly. Unusual piece sets, themes with strong highlights or very small boards can still go wrong. Always compare the recognized board with your screenshot, and watch the orange frames.
+- **Board orientation is a guess.** The app guesses from the pawns whether Black is at the bottom. In endgames with few pawns this is often wrong. Switch "Brett im Screenshot" by hand if the board looks upside down.
 - **The board must be cropped.** The detector assumes the board is centered and fills the crop. That is why step 2 exists.
 - **Not recognized:** side to move, castling rights, en passant. You set them by hand. Without castling rights the engine never suggests castling.
 - **Engine strength:** Stockfish 10 is far stronger than any human, but it is not the newest version. The WebAssembly build is single threaded, so on a phone give it 5 to 10 seconds.
-- **Not tested on every device.** It was tested in desktop Chrome (headless) with the included example. Safari on iPhone should work but is untested.
+- **Not tested on every device.** It was tested in desktop Chrome (headless) with three real screenshots. Safari on iPhone should work but is untested.
 
-Ideas to improve recognition: swap in a newer classifier (for example an ONNX model with onnxruntime-web) or train on more piece sets. Pull requests are welcome.
+Ideas: read the coordinate labels to detect the orientation reliably, detect the board automatically instead of asking for a crop, and add a newer Stockfish. Pull requests are welcome.
 
 ## Project layout
 
@@ -90,8 +91,8 @@ GPL-3.0, see [LICENSE](LICENSE). Third-party components and their licenses are l
 **Tipps**
 
 - Je genauer das Quadrat auf dem Brett sitzt, desto besser erkennt die Seite die Figuren.
-- Bei fremden Figurensätzen oder bunten Brettern macht die Erkennung Fehler. Prüfe das Brett immer, bevor du dem Zug traust.
-- Wenn nichts passiert: Warte kurz, beim ersten Öffnen lädt die Seite zuerst das Erkennungsmodell (ca. 17 MB).
+- Orange umrandete Felder sind unsicher. Prüfe das Brett immer, bevor du dem Zug traust. Wenn das Brett auf dem Kopf steht, stelle «Brett im Screenshot» um.
+- Wenn nichts passiert: Warte kurz, beim ersten Öffnen lädt die Seite zuerst das Erkennungsmodell (ca. 17 MB, einmalig).
 - Plus: Du kannst die Stellung mit «Auf Lichess öffnen» auch dort weiter analysieren.
 
 **Wichtig:** Benutze das nur zum Üben und Analysieren, nicht in laufenden Online-Partien. Dort ist Engine-Hilfe verboten und führt zum Bann.

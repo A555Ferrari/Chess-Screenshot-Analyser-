@@ -1,5 +1,5 @@
 /* Schach-Screenshot-Analyse
- * Screenshot -> Brett markieren -> Figuren erkennen (TensorFlow.js) -> Stockfish.
+ * Screenshot -> Brett markieren -> Figuren erkennen (ONNX) -> Stockfish.
  * Alles läuft lokal im Browser. */
 (function () {
   'use strict';
@@ -16,12 +16,17 @@
     hl: [],              // hervorgehobene Felder [row,col]
     arrow: null          // {from:[row,col], to:[row,col]}
   };
-  var predictor = null;
+  var session = null;
+  // Klassen in der Reihenfolge der Modell-Ausgabe (alphabetisch nach Schlüssel).
+  var CLASSES = ['b', 'k', 'n', 'p', 'q', 'r', '1', 'B', 'K', 'N', 'P', 'Q', 'R'];
+  var recogToken = 0;
 
   /* ---------- Modell laden ---------- */
-  tf.loadFrozenModel('vendor/model/tensorflowjs_model.pb', 'vendor/model/weights_manifest.json')
+  ort.env.wasm.wasmPaths = new URL('vendor/ort/', document.baseURI).href;
+  ort.env.wasm.numThreads = 1;
+  ort.InferenceSession.create('vendor/model/chess_piece_classifier.onnx', { executionProviders: ['wasm'] })
     .then(function (m) {
-      predictor = m;
+      session = m;
       $('modelStatus').textContent = 'Erkennungsmodell bereit.';
       if (crop.img) recognize();
     })
@@ -160,27 +165,76 @@
   window.addEventListener('resize', drawCrop);
 
   /* ---------- Erkennung ---------- */
+  // Liefert ein 512x512-Canvas mit dem ausgerichteten Brett.
+  function alignedBoard(c) {
+    var out = document.createElement('canvas');
+    out.width = out.height = 512;
+    var ctx = out.getContext('2d');
+    var ok = false;
+    try {
+      processLoadedImage(c);   // vendor/chessboard_detection.js: sucht die Gitterlinien, setzt global `bbox`
+      var k = c.width / 512;   // Erkennung arbeitet auf 512 px Breite
+      var bw = bbox.tr.x - bbox.tl.x, bh = bbox.bl.y - bbox.tl.y;
+      var rel = bw / 512;
+      ok = rel > 0.85 && rel < 1.02 && Math.abs(bw - bh) < 0.04 * bw &&
+           bbox.tl.x >= -4 && bbox.tl.y >= -4;
+      if (ok) ctx.drawImage(c, bbox.tl.x * k, bbox.tl.y * k, bw * k, bh * k, 0, 0, 512, 512);
+    } catch (e) { ok = false; }
+    if (!ok) ctx.drawImage(c, 0, 0, c.width, c.height, 0, 0, 512, 512);
+    var rc = $('resultCanvas');
+    rc.width = rc.height = 256;
+    rc.getContext('2d').drawImage(out, 0, 0, 256, 256);
+    return out;
+  }
+
   function recognize() {
-    if (!predictor || !crop.img) return;
+    if (!session || !crop.img) return;
+    var token = ++recogToken;
     var c = document.createElement('canvas');
     c.width = c.height = Math.max(64, Math.round(crop.s));
     c.getContext('2d').drawImage(crop.img, crop.x, crop.y, crop.s, crop.s, 0, 0, c.width, c.height);
-    try {
-      processLoadedImage(c);   // vendor/chessboard_detection.js: findet Linien, schreibt #resultCanvas
-      var grid = tf.tidy(function () {
-        var data = tf.fromPixels($('resultCanvas')).asType('float32');
-        var out = predictor.execute({ Input: getTiles(data), KeepProb: tf.scalar(1.0) });
-        return getLabeledPiecesAndFEN(out.dataSync());
-      });
-      state.grid = grid.piece_array.map(function (r) { return r.slice(); });
-    } catch (err) {
-      $('modelStatus').innerHTML = '<span class="err">Erkennung fehlgeschlagen: ' + err + '</span>';
-      return;
+    var board512 = alignedBoard(c);
+    var data = new Float32Array(64 * 3 * 64 * 64);
+    var tile = document.createElement('canvas');
+    tile.width = tile.height = 64;
+    var tctx = tile.getContext('2d');
+    for (var r = 0; r < 8; r++) for (var f = 0; f < 8; f++) {
+      tctx.drawImage(board512, f * 64, r * 64, 64, 64, 0, 0, 64, 64);
+      var px = tctx.getImageData(0, 0, 64, 64).data;
+      var base = (r * 8 + f) * 3 * 4096;
+      for (var i = 0; i < 4096; i++) {
+        data[base + i] = px[i * 4] / 255;
+        data[base + 4096 + i] = px[i * 4 + 1] / 255;
+        data[base + 8192 + i] = px[i * 4 + 2] / 255;
+      }
     }
-    if (!state.flipManual) state.flip = guessFlip(state.grid);
-    syncFlipRadios();
-    clearAnalysis();
-    render();
+    var feeds = {};
+    feeds[session.inputNames[0]] = new ort.Tensor('float32', data, [64, 3, 64, 64]);
+    session.run(feeds).then(function (res) {
+      if (token !== recogToken) return;
+      var out = res[session.outputNames[0]].data;
+      var grid = [], conf = [];
+      for (var r = 0; r < 8; r++) {
+        grid[r] = []; conf[r] = [];
+        for (var f = 0; f < 8; f++) {
+          var o = (r * 8 + f) * 13, best = 0;
+          for (var k = 1; k < 13; k++) if (out[o + k] > out[o + best]) best = k;
+          // Softmax-Sicherheit
+          var sum = 0;
+          for (var k2 = 0; k2 < 13; k2++) sum += Math.exp(out[o + k2] - out[o + best]);
+          grid[r][f] = CLASSES[best];
+          conf[r][f] = 1 / sum;
+        }
+      }
+      state.grid = grid;
+      state.conf = conf;
+      if (!state.flipManual) state.flip = guessFlip(state.grid);
+      syncFlipRadios();
+      clearAnalysis();
+      render();
+    }).catch(function (err) {
+      $('modelStatus').innerHTML = '<span class="err">Erkennung fehlgeschlagen: ' + err + '</span>';
+    });
   }
 
   // Weisse Bauern liegen meist weiter unten auf dem Brett als schwarze.
@@ -211,6 +265,7 @@
     var sq = e.target.closest('.sq');
     if (!sq || !state.grid || state.brush === null) return;
     state.grid[+sq.dataset.r][+sq.dataset.c] = state.brush;
+    if (state.conf) state.conf[+sq.dataset.r][+sq.dataset.c] = 1;
     clearAnalysis();
     render();
   });
@@ -220,7 +275,8 @@
     var sqs = board.children;
     for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++) {
       var p = state.grid[r][c], el = sqs[r * 8 + c];
-      el.className = 'sq ' + ((r + c) % 2 ? 'd' : 'l');
+      el.className = 'sq ' + ((r + c) % 2 ? 'd' : 'l') +
+        (state.conf && state.conf[r][c] < 0.8 ? ' low' : '');
       el.innerHTML = p === '1' ? '' :
         '<span class="p ' + (p === p.toUpperCase() ? 'w' : 'b') + '">' + GLYPH[p.toUpperCase()] + '︎</span>';
     }
@@ -303,7 +359,7 @@
     var cs = parts[2] || '-';
     $('cK').checked = cs.indexOf('K') >= 0; $('cQ').checked = cs.indexOf('Q') >= 0;
     $('ck').checked = cs.indexOf('k') >= 0; $('cq').checked = cs.indexOf('q') >= 0;
-    state.grid = g; state.flip = false; state.flipManual = true;
+    state.grid = g; state.conf = null; state.flip = false; state.flipManual = true;
     syncFlipRadios();
     return true;
   }

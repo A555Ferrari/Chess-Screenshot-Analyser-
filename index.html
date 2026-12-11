@@ -42,7 +42,7 @@
 
   <section class="card" id="step3" hidden>
     <h2><span class="num">3</span> Stellung prüfen</h2>
-    <p class="hint">Die Erkennung kann sich irren. Prüfe das Brett und korrigiere Fehler: Figur unten wählen, dann auf das Feld tippen.</p>
+    <p class="hint">Die Erkennung kann sich irren. Prüfe das Brett und korrigiere Fehler: Figur unten wählen, dann auf das Feld tippen. Orange umrandete Felder sind unsicher.</p>
     <div class="boardwrap">
       <div id="board" class="board" aria-label="Erkanntes Brett"></div>
       <svg id="arrow" class="arrow" viewBox="0 0 800 800" aria-hidden="true"></svg>
@@ -113,9 +113,8 @@
   </footer>
 </main>
 
-<script src="vendor/tf.min.js"></script>
+<script src="vendor/ort/ort.min.js"></script>
 <script src="vendor/filters.js"></script>
-<script src="vendor/chessbot_tensorflow_model.js"></script>
 <script src="vendor/chessboard_detection.js"></script>
 <script src="vendor/chess.js"></script>
 <script src="app.js"></script>
