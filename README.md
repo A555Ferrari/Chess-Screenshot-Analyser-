@@ -8,13 +8,13 @@ Upload a screenshot of a chess position, let the app recognize the pieces, and g
 
 ## Try it
 
-Open the hosted version: **https://a555ferrari.github.io/chess-screenshot-analyzer/** (GitHub Pages).
+Open the hosted version: **https://a555ferrari.github.io/Chess-Screenshot-Analyser-/** (GitHub Pages).
 
 Or run it yourself:
 
 ```bash
-git clone https://github.com/A555Ferrari/chess-screenshot-analyzer.git
-cd chess-screenshot-analyzer
+git clone https://github.com/A555Ferrari/Chess-Screenshot-Analyser-.git
+cd Chess-Screenshot-Analyser-
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
@@ -80,7 +80,7 @@ GPL-3.0, see [LICENSE](LICENSE). Third-party components and their licenses are l
 
 **So benutzt du es auf dem iPhone**
 
-1. Öffne die Seite im Safari: https://a555ferrari.github.io/chess-screenshot-analyzer/
+1. Öffne die Seite im Safari: https://a555ferrari.github.io/Chess-Screenshot-Analyser-/
 2. Tippe auf **Screenshot wählen** und nimm deinen Screenshot aus den Fotos.
 3. Schiebe das gelbe Quadrat genau über das Brett. Mit dem gelben Kästchen unten rechts machst du es grösser oder kleiner. Die Knöpfe darunter helfen bei der Feinarbeit.
 4. Schau dir das erkannte Brett an. Stimmt eine Figur nicht, tippe unten die richtige Figur an und dann das Feld. Mit dem **✕** leerst du ein Feld.
