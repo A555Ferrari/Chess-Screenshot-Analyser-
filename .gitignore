@@ -1,2 +1,7 @@
 .DS_Store
 node_modules/
+# private game data and exports from the coach, never commit
+games/
+*.pgn
+schach-coach-*.json
+*.coach.json

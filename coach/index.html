@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schach-Coach</title>
+<meta name="description" content="Spiele gegen einen Schach-Coach, der sich deiner Stärke anpasst, jeden Zug bewertet und aus deinen Fehlern Übungen macht. Läuft komplett im Browser mit Stockfish.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="pieces.css">
+<link rel="stylesheet" href="coach.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="back"><a href="../">&larr; Screenshot-Analyse</a></p>
+    <h1>Schach-Coach</h1>
+    <p class="sub">Spiele gegen Stockfish, der sich an dich anpasst. Der Coach bewertet jeden Zug, merkt sich deine Fehler und macht daraus Übungen. Alles bleibt in deinem Browser.</p>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="play" class="on">Spielen</button>
+      <button type="button" role="tab" data-tab="stats">Statistik</button>
+      <button type="button" role="tab" data-tab="train">Üben <span id="trainCount" class="pill" hidden></span></button>
+      <button type="button" role="tab" data-tab="import">Import</button>
+    </nav>
+  </header>
+
+  <!-- ============ SPIELEN ============ -->
+  <section id="view-play">
+    <div class="card" id="setup">
+      <h2>Neue Partie</h2>
+      <div class="opts">
+        <fieldset>
+          <legend>Deine Farbe</legend>
+          <label><input type="radio" name="color" value="w"> Weiss</label>
+          <label><input type="radio" name="color" value="b"> Schwarz</label>
+          <label><input type="radio" name="color" value="r" checked> Zufall</label>
+        </fieldset>
+        <fieldset>
+          <legend>Gegnerstärke</legend>
+          <label><input type="radio" name="lvlmode" value="auto" checked> Coach passt an</label>
+          <label><input type="radio" name="lvlmode" value="fix"> Fest</label>
+          <div class="lvlrow">
+            <select id="level" aria-label="Stufe"></select>
+          </div>
+          <small id="lvlNote"></small>
+        </fieldset>
+      </div>
+      <div id="firstRun" hidden>
+        <label class="field">Wie stark schätzt du dich? (nur einmal, danach passt sich der Coach an)
+          <select id="startStrength">
+            <option value="1.5">Ich lerne gerade die Regeln</option>
+            <option value="2.5" selected>Anfänger</option>
+            <option value="4">Gelegenheitsspieler</option>
+            <option value="6">Vereinsspieler</option>
+            <option value="8">Fortgeschritten</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="live" checked> Coach live: nach jedem Zug bewerten, mit Tipps und Bewertungsbalken</label>
+      <div class="row"><button type="button" class="primary" id="start">Partie starten</button></div>
+    </div>
+
+    <div class="card" id="game" hidden>
+      <div class="gamehead">
+        <div><strong id="oppName">Coach</strong> <span class="muted" id="oppLevel"></span></div>
+        <div class="muted" id="whoTurn"></div>
+      </div>
+      <div class="boardrow">
+        <div class="evalbar" id="evalbar" aria-label="Bewertung" hidden><div class="evalfill" id="evalfill"></div><span id="evaltxt"></span></div>
+        <div class="boardwrap">
+          <div class="board" id="board"></div>
+          <svg class="arrows" id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
+          <div class="promo" id="promo" hidden></div>
+        </div>
+      </div>
+      <div class="coachmsg" id="coachmsg" aria-live="polite"></div>
+      <div class="row ctl">
+        <button type="button" id="hint">Tipp</button>
+        <button type="button" id="undo">Zug zurück</button>
+        <button type="button" id="resign">Aufgeben</button>
+        <button type="button" id="liveToggle">Coach live: an</button>
+      </div>
+      <ol class="moves" id="moves"></ol>
+    </div>
+
+    <div class="card" id="review" hidden>
+      <h2 id="revTitle">Partie-Analyse</h2>
+      <p class="status" id="revProgress"></p>
+      <div id="revBody" hidden>
+        <div class="acc2">
+          <div><span class="accnum" id="accMe">–</span><span class="muted">Genauigkeit (du)</span></div>
+          <div><span class="accnum" id="accOpp">–</span><span class="muted">Genauigkeit (Coach)</span></div>
+        </div>
+        <div class="boardrow">
+          <div class="boardwrap">
+            <div class="board" id="rboard"></div>
+            <svg class="arrows" id="rarrows" viewBox="0 0 800 800" aria-hidden="true"></svg>
+          </div>
+        </div>
+        <div class="row nav">
+          <button type="button" data-nav="first" aria-label="Anfang">&#9198;</button>
+          <button type="button" data-nav="prev" aria-label="Zurück">&#9664;</button>
+          <button type="button" data-nav="next" aria-label="Vor">&#9654;</button>
+          <button type="button" data-nav="last" aria-label="Ende">&#9197;</button>
+        </div>
+        <div class="coachmsg" id="rmsg"></div>
+        <svg class="graph" id="graph" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Bewertungsverlauf"></svg>
+        <table class="cnt" id="cnt"></table>
+        <h3>Wichtigste Momente</h3>
+        <ul class="key" id="key"></ul>
+        <h3>Deine Tipps</h3>
+        <div id="revTips"></div>
+        <div class="row">
+          <button type="button" class="primary" id="again">Neue Partie</button>
+          <button type="button" id="goTrain">Fehler üben</button>
+          <button type="button" id="copyClaude">Für Claude kopieren</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STATISTIK ============ -->
+  <section id="view-stats" hidden>
+    <div class="card">
+      <h2>Dein Stand</h2>
+      <div class="stats4" id="statTop"></div>
+      <h3>Genauigkeit pro Partie</h3>
+      <svg class="graph" id="accGraph" viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label="Genauigkeit pro Partie"></svg>
+      <p class="muted" id="accNote"></p>
+    </div>
+    <div class="card">
+      <h2>Deine häufigsten Fehler</h2>
+      <div id="weak"></div>
+    </div>
+    <div class="card">
+      <h2>Letzte Partien</h2>
+      <ul class="glist" id="glist"></ul>
+    </div>
+    <div class="card">
+      <h2>Daten</h2>
+      <p class="hint">Alles liegt nur in diesem Browser (nicht auf GitHub, nicht auf einem Server). Mit «Für Claude kopieren» bekommst du einen Text, den du im Chat einfügen kannst, damit Claude deine Partien auswertet.</p>
+      <div class="row">
+        <button type="button" id="exClaude">Für Claude kopieren</button>
+        <button type="button" id="exFile">Sichern (Datei)</button>
+        <label class="btn">Laden<input type="file" id="imFile" accept="application/json" hidden></label>
+        <button type="button" id="wipe">Alles löschen</button>
+      </div>
+      <textarea id="exBox" class="exbox" rows="8" readonly hidden></textarea>
+      <p class="status" id="dataMsg"></p>
+    </div>
+  </section>
+
+  <!-- ============ ÜBEN ============ -->
+  <section id="view-train" hidden>
+    <div class="card">
+      <h2>Fehler üben</h2>
+      <p class="hint" id="trainIntro">Hier kommen Stellungen aus deinen Partien, in denen du einen Fehler gemacht hast. Finde den besseren Zug.</p>
+      <div id="trainBody" hidden>
+        <div class="gamehead"><strong id="trainSide"></strong><span class="muted" id="trainInfo"></span></div>
+        <div class="boardrow"><div class="boardwrap"><div class="board" id="tboard"></div><svg class="arrows" id="tarrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="promo" id="tpromo" hidden></div></div></div>
+        <div class="coachmsg" id="tmsg"></div>
+        <div class="row ctl">
+          <button type="button" id="tshow">Lösung zeigen</button>
+          <button type="button" class="primary" id="tnext">Nächste Aufgabe</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ IMPORT ============ -->
+  <section id="view-import" hidden>
+    <div class="card">
+      <h2>Partien von Chess.com holen</h2>
+      <p class="hint">Gib deinen Chess.com-Benutzernamen ein. Die Partien werden direkt von der öffentlichen Chess.com-Schnittstelle in deinen Browser geladen und hier analysiert. Es läuft nichts über einen fremden Server.</p>
+      <div class="row"><input type="text" id="ccUser" placeholder="Benutzername" autocapitalize="off" autocomplete="off" spellcheck="false"><button type="button" id="ccLoad">Laden</button></div>
+      <label class="check"><input type="checkbox" id="ccSort" checked> Partien mit höchster Chess.com-Genauigkeit zuerst</label>
+      <ul class="glist" id="ccList"></ul>
+      <p class="status" id="ccMsg"></p>
+    </div>
+    <div class="card">
+      <h2>PGN einfügen</h2>
+      <p class="hint">Funktioniert mit jeder Partie als PGN (Chess.com, Lichess, andere).</p>
+      <textarea id="pgnIn" class="exbox" rows="5" placeholder="[Event &quot;...&quot;] 1. e4 e5 ..."></textarea>
+      <div class="row">
+        <select id="pgnSide" aria-label="Deine Farbe"><option value="w">Ich war Weiss</option><option value="b">Ich war Schwarz</option></select>
+        <button type="button" id="pgnGo">Analysieren</button>
+      </div>
+      <p class="status" id="pgnMsg"></p>
+    </div>
+  </section>
+
+  <footer>
+    <p>Engine: <a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a> (GPL-3.0). Regeln: <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2). Figuren: cburnett über <a href="https://github.com/lichess-org/chessground">chessground</a>. Die Bewertung rechnet mit Gewinnchancen wie bei Lichess.</p>
+  </footer>
+</main>
+
+<script src="../vendor/chess.js"></script>
+<script src="engine.js"></script>
+<script src="review.js"></script>
+<script src="store.js"></script>
+<script src="board.js"></script>
+<script src="coach.js"></script>
+</body>
+</html>

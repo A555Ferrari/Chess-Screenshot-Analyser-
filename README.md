@@ -1,8 +1,13 @@
-# Chess Screenshot Analyzer
+# Chess Screenshot Analyzer and Coach
 
 Upload a screenshot of a chess position, let the app recognize the pieces, and get the best move from Stockfish. Everything runs **locally in your browser**: no server, no account, no upload, no tracking. It works on a phone (Safari, Chrome) and on a desktop.
 
-![screenshot of the app](docs/app.png)
+Two tools in one static site:
+
+- **Analyzer** (`/`): upload a screenshot, get the position and the best move.
+- **Coach** (`/coach/`): play against Stockfish that adapts to your level, get every move rated like on Chess.com or Lichess, review your games, and train on your own mistakes. You can also import your Chess.com games.
+
+![screenshot of the analyzer](docs/app.png)
 
 > Use it to analyze, study and review. Engine help during a live online game counts as cheating on Lichess and Chess.com and gets you banned.
 
@@ -46,6 +51,36 @@ screenshot ──► crop to the board ──► find grid lines (Sobel) ──�
 - **Engine:** [stockfish.js](https://github.com/nmrugg/stockfish.js) (Stockfish 10) in a Web Worker. The WebAssembly build is used when possible, with an asm.js fallback.
 - **Rules:** [chess.js](https://github.com/jhlywa/chess.js) validates the position and turns engine moves into readable notation.
 
+## The Coach
+
+Open `coach/` (hosted: https://a555ferrari.github.io/Chess-Screenshot-Analyser-/coach/).
+
+| Tab | What it does |
+|---|---|
+| **Spielen** | Play against Stockfish. The opponent starts at the level you pick and then adapts after every game: wins make it stronger, losses weaker (levels 1 to 10, or fix a level by hand). With "Coach live" on, each of your moves is rated right away with a short explanation, and an evaluation bar shows who is better. There are hints, take-back, promotion choice, tap and drag input. |
+| **Auswertung** (after a game) | Accuracy for both sides, count of best moves, inaccuracies, mistakes and blunders, an evaluation graph, a move-by-move replay with the better move drawn as an arrow, key moments, and tips based on your typical mistakes. |
+| **Statistik** | Games, wins, draws, losses, accuracy over time, and your most frequent mistake patterns (hanging pieces, missed tactics, opening, king safety, endgame, allowed or missed mates). |
+| **Üben** | Puzzles built from your own mistakes: the position before your error, find the better move. |
+| **Import** | Load your latest Chess.com games by username (public Chess.com API, called directly from your browser) and rate them with the same analysis. Sort by Chess.com accuracy to find your best games. Or paste any PGN. |
+
+How the rating works: the engine evaluates the position before and after each move (about 0.6 s each, three lines). The loss in win probability decides the class, using the same win-probability and accuracy formulas as Lichess. "Starker Zug" is the only good move in a position. The mistake patterns are simple rules (for example: the engine's reply wins a piece = "hanging piece"), not a deep understanding, so treat the tips as pointers.
+
+The opponent is weakened by limiting search depth and by sampling among the engine's top five moves, with more randomness at lower levels. It plays human-like mistakes, but not exactly like a human of that rating.
+
+### Privacy: where your games are stored
+
+Your games, statistics and puzzles live **only in your browser** (`localStorage`). They are not in this repository, not on GitHub and not on any server. Clearing your browser data deletes them. Under "Statistik > Daten" you can back them up to a file, load a backup, and delete everything. Chess.com is only contacted when you press "Laden" in the import tab.
+
+If you want an AI assistant such as Claude to look at your games, press **"Für Claude kopieren"** and paste the text into the chat. The assistant cannot read your browser data by itself. The `.gitignore` of this repository excludes exports (`games/`, `*.pgn`, `schach-coach-*.json`) so you do not publish them by accident.
+
+### Limits
+
+- Tested in desktop Chrome (headless) only: a full game with live rating, review, statistics, puzzles, and the import with a simulated Chess.com answer. Safari and iPhone are untested.
+- The real Chess.com API was not called during testing. If the import fails, check the username and that the browser allows requests to `api.chess.com`.
+- The evaluation uses Stockfish 10 at a short time limit, so a rating can differ from Chess.com's game review. Chess.com's "brilliant" label is not reproduced.
+- A game in progress is lost when you reload the page.
+- Only normal chess (no variants) is imported, from the last two months.
+
 ## Known limits
 
 Please read this before you trust a move.
@@ -62,9 +97,12 @@ Ideas: read the coordinate labels to detect the orientation reliably, detect the
 ## Project layout
 
 ```
-index.html        page structure
+index.html        analyzer page
 style.css         layout and theme (light and dark)
 app.js            crop tool, board editor, engine control
+coach/            coach page: index.html, coach.js (game flow, UI), review.js (move rating,
+                  mistake patterns, opponent strength), store.js (local storage, export),
+                  engine.js (Stockfish worker queue), board.js (board UI), pieces.css
 vendor/           third-party code and the recognition model (see THIRD_PARTY.md)
 docs/             images for this README
 ```
@@ -96,3 +134,18 @@ GPL-3.0, see [LICENSE](LICENSE). Third-party components and their licenses are l
 - Plus: Du kannst die Stellung mit «Auf Lichess öffnen» auch dort weiter analysieren.
 
 **Wichtig:** Benutze das nur zum Üben und Analysieren, nicht in laufenden Online-Partien. Dort ist Engine-Hilfe verboten und führt zum Bann.
+
+
+---
+
+## Der Schach-Coach (Deutsch)
+
+Unter **/coach/** (https://a555ferrari.github.io/Chess-Screenshot-Analyser-/coach/) kannst du gegen Stockfish spielen, der sich an dich anpasst.
+
+- **Spielen:** Wähle Farbe und Stufe oder lass den Coach die Stufe automatisch anpassen. Mit «Coach live» wird jeder deiner Züge sofort bewertet (Bester Zug, Gut, Ungenau, Fehler, Patzer) und erklärt. Dazu gibt es einen Bewertungsbalken, einen Tipp-Knopf und «Zug zurück».
+- **Nach der Partie:** Genauigkeit für beide Seiten, Verlauf der Bewertung, alle Züge zum Durchklicken mit dem besseren Zug als Pfeil, die wichtigsten Momente und Tipps zu deinen typischen Fehlern.
+- **Statistik:** Siege, Niederlagen, Genauigkeit im Verlauf und deine häufigsten Fehlerarten.
+- **Üben:** Aufgaben aus deinen eigenen Fehlern.
+- **Import:** Gib deinen Chess.com-Namen ein, hole deine letzten Partien und lass sie auswerten. Sortiert nach Chess.com-Genauigkeit findest du deine besten Partien. Du kannst auch ein PGN einfügen.
+
+**Wo sind meine Daten?** Nur in deinem Browser, nicht auf GitHub. Wenn du löschst oder den Browser zurücksetzt, sind sie weg. Mach also ab und zu unter Statistik eine Sicherung. Willst du, dass Claude deine Partien anschaut, tippe auf «Für Claude kopieren» und füge den Text im Chat ein. Claude kann deine Browserdaten nicht selbst lesen.
