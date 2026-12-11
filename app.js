@@ -219,9 +219,12 @@
         for (var f = 0; f < 8; f++) {
           var o = (r * 8 + f) * 13, best = 0;
           for (var k = 1; k < 13; k++) if (out[o + k] > out[o + best]) best = k;
-          // Softmax-Sicherheit
+          // Sicherheit: Das Modell liefert schon Wahrscheinlichkeiten, sonst Softmax.
+          var tot = 0;
+          for (var k2 = 0; k2 < 13; k2++) tot += out[o + k2];
           var sum = 0;
-          for (var k2 = 0; k2 < 13; k2++) sum += Math.exp(out[o + k2] - out[o + best]);
+          if (Math.abs(tot - 1) < 0.02) sum = 1 / Math.max(out[o + best], 1e-6);
+          else for (var k3 = 0; k3 < 13; k3++) sum += Math.exp(out[o + k3] - out[o + best]);
           grid[r][f] = CLASSES[best];
           conf[r][f] = 1 / sum;
         }
