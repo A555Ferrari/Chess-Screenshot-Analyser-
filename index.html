@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schach-Screenshot-Analyse</title>
+<meta name="description" content="Screenshot eines Schachbretts hochladen, Stellung erkennen lassen und mit Stockfish den besten Zug berechnen. Alles läuft lokal im Browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Schach-Screenshot-Analyse</h1>
+    <p class="sub">Screenshot hochladen, Stellung erkennen, besten Zug mit Stockfish berechnen. Alles läuft lokal im Browser, es wird nichts hochgeladen.</p>
+  </header>
+
+  <section class="card" id="step1">
+    <h2><span class="num">1</span> Screenshot laden</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/*">
+      <strong>Screenshot wählen</strong>
+      <span>oder hierher ziehen, oder einfügen (Strg/Cmd + V)</span>
+    </label>
+    <p class="status" id="modelStatus">Erkennungsmodell wird geladen …</p>
+  </section>
+
+  <section class="card" id="step2" hidden>
+    <h2><span class="num">2</span> Brett markieren</h2>
+    <p class="hint">Schiebe das Quadrat genau über das Brett. Zum Vergrössern ziehst du die Ecke unten rechts.</p>
+    <div class="cropwrap"><canvas id="crop"></canvas></div>
+    <div class="row tools">
+      <button type="button" data-act="smaller">Kleiner</button>
+      <button type="button" data-act="bigger">Grösser</button>
+      <button type="button" data-act="up">↑</button>
+      <button type="button" data-act="down">↓</button>
+      <button type="button" data-act="left">←</button>
+      <button type="button" data-act="right">→</button>
+      <button type="button" data-act="full">Ganzes Bild</button>
+    </div>
+  </section>
+
+  <section class="card" id="step3" hidden>
+    <h2><span class="num">3</span> Stellung prüfen</h2>
+    <p class="hint">Die Erkennung kann sich irren. Prüfe das Brett und korrigiere Fehler: Figur unten wählen, dann auf das Feld tippen.</p>
+    <div class="boardwrap">
+      <div id="board" class="board" aria-label="Erkanntes Brett"></div>
+      <svg id="arrow" class="arrow" viewBox="0 0 800 800" aria-hidden="true"></svg>
+    </div>
+    <div class="palette" id="palette" role="group" aria-label="Figuren"></div>
+
+    <div class="opts">
+      <fieldset>
+        <legend>Wer ist am Zug?</legend>
+        <label><input type="radio" name="turn" value="w" checked> Weiss</label>
+        <label><input type="radio" name="turn" value="b"> Schwarz</label>
+      </fieldset>
+      <fieldset>
+        <legend>Brett im Screenshot</legend>
+        <label><input type="radio" name="flip" value="0" checked> Weiss unten</label>
+        <label><input type="radio" name="flip" value="1"> Schwarz unten</label>
+        <small id="flipNote"></small>
+      </fieldset>
+    </div>
+    <details>
+      <summary>Weitere Optionen</summary>
+      <div class="castle">
+        Rochade noch möglich:
+        <label><input type="checkbox" id="cK"> Weiss kurz</label>
+        <label><input type="checkbox" id="cQ"> Weiss lang</label>
+        <label><input type="checkbox" id="ck"> Schwarz kurz</label>
+        <label><input type="checkbox" id="cq"> Schwarz lang</label>
+      </div>
+      <label class="fenrow">FEN
+        <input type="text" id="fen" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </label>
+      <p class="hint">Du kannst hier auch eine eigene FEN einfügen und «Übernehmen» drücken.</p>
+      <div class="row">
+        <button type="button" id="fenApply">Übernehmen</button>
+        <button type="button" id="fenCopy">FEN kopieren</button>
+        <a id="lichess" target="_blank" rel="noopener" class="btn">Auf Lichess öffnen</a>
+      </div>
+      <details class="tech">
+        <summary>Erkennung im Detail</summary>
+        <canvas id="uploadedImage"></canvas>
+        <canvas id="sobelCanvas"></canvas>
+        <canvas id="resultCanvas"></canvas>
+      </details>
+    </details>
+  </section>
+
+  <section class="card" id="step4" hidden>
+    <h2><span class="num">4</span> Analyse</h2>
+    <div class="row">
+      <label>Rechenzeit
+        <select id="time">
+          <option value="2000">2 s</option>
+          <option value="5000" selected>5 s</option>
+          <option value="10000">10 s</option>
+          <option value="20000">20 s</option>
+          <option value="60000">60 s</option>
+        </select>
+      </label>
+      <button type="button" class="primary" id="go">Besten Zug berechnen</button>
+      <button type="button" id="stop" hidden>Stopp</button>
+    </div>
+    <div id="result" class="result" aria-live="polite"></div>
+  </section>
+
+  <footer>
+    <p>Erkennung: <a href="https://github.com/Elucidation/ChessboardFenTensorflowJs">ChessboardFenTensorflowJs</a> (MIT). Engine: <a href="https://github.com/nmrugg/stockfish.js">stockfish.js</a> (GPL-3.0). Regeln: <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2).
+    Nur zum Analysieren und Lernen. In laufenden Online-Partien ist Engine-Hilfe verboten.</p>
+  </footer>
+</main>
+
+<script src="vendor/tf.min.js"></script>
+<script src="vendor/filters.js"></script>
+<script src="vendor/chessbot_tensorflow_model.js"></script>
+<script src="vendor/chessboard_detection.js"></script>
+<script src="vendor/chess.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
