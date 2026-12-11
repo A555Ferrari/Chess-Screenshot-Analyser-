@@ -7,6 +7,7 @@
   var BASE = '../vendor/stockfish/';
   var opp = new CoachEngine.Engine(BASE), ana = new CoachEngine.Engine(BASE);
   var ANA_MS = 600;
+  var RV = 2; // Version der Bewertungsregeln; ältere Auswertungen werden neu berechnet
   var START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
   function $(id) { return document.getElementById(id); }
@@ -73,7 +74,7 @@
     game.cps = A.map(function (a) { return Math.max(-1000, Math.min(1000, a.cp)); });
     var me = L.summarize(game.plies, game.color), op = L.summarize(game.plies, game.color === 'w' ? 'b' : 'w');
     game.accuracy = me.accuracy; game.oppAccuracy = op.accuracy; game.tags = me.tags; game.counts = me.counts; game.oppCounts = op.counts;
-    game.reviewed = true;
+    game.reviewed = true; game.rv = RV;
     return game;
   }
 
@@ -207,7 +208,7 @@
   function mark(p) {
     if (!p.eval || !G || p.color !== G.color) return '';
     var c = L.CLASSES[p.eval.cls];
-    return ['inaccuracy', 'mistake', 'blunder', 'great'].indexOf(p.eval.cls) >= 0 ? '<span class="m" style="color:' + c.color + '">' + c.sym + '</span>' : '';
+    return ['inaccuracy', 'mistake', 'blunder', 'great', 'brilliant'].indexOf(p.eval.cls) >= 0 ? '<span class="m" style="color:' + c.color + '">' + c.sym + '</span>' : '';
   }
 
   function tryMove(from, to) {
@@ -258,6 +259,7 @@
         html += ' (' + (ev.loss >= 10 ? '−' : '−') + Math.round(ev.loss) + ' % Gewinnchance). ' + (ev.bestSan ? 'Besser war <b>' + esc(ev.bestSan) + '</b>.' : '');
         if (ev.tags.length) { var T = L.TAGS[ev.tags[0]]; html += '<br>' + esc(T.why) + ' ' + esc(T.tip); }
       } else if (ev.cls === 'great') html += ': der einzige gute Zug.';
+      else if (ev.cls === 'brilliant') html += ': du bietest eine Figur an, und es lohnt sich.';
       $('coachmsg').innerHTML = html;
       var last = G.plies[G.plies.length - 1];
       if (last === ply) board.set({ badge: { sq: ply.uci.slice(2, 4), sym: c.sym, color: c.color } });
@@ -337,7 +339,7 @@
     $('revBody').hidden = true;
     $('revProgress').textContent = 'Der Coach wertet die Partie aus …';
     R = { game: game, rp: replay(game), idx: 0 };
-    var needs = !game.reviewed;
+    var needs = !game.reviewed || game.rv !== RV;
     if (needs) {
       try {
         await reviewGame(game, function (i, n) { $('revProgress').textContent = 'Der Coach wertet die Partie aus … Zug ' + i + ' von ' + n; });
@@ -363,14 +365,14 @@
     $('accMe').textContent = g.accuracy === null || g.accuracy === undefined ? '–' : pct(g.accuracy);
     $('accOpp').textContent = g.oppAccuracy === null || g.oppAccuracy === undefined ? '–' : pct(g.oppAccuracy);
     var rows = '<tr><th></th><th>Du</th><th>Gegner</th></tr>';
-    ['great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'].forEach(function (k) {
+    ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'].forEach(function (k) {
       rows += '<tr><td><span class="dot" style="background:' + L.CLASSES[k].color + '"></span>' + L.CLASSES[k].label + '</td><td>' + (g.counts[k] || 0) + '</td><td>' + (g.oppCounts[k] || 0) + '</td></tr>';
     });
     $('cnt').innerHTML = rows;
     // wichtigste Momente
     var mine = g.plies.map(function (p, i) { return { p: p, i: i }; }).filter(function (x) { return x.p.color === g.color && x.p.eval; });
     var bad = mine.filter(function (x) { return x.p.eval.loss >= 10; }).sort(function (a, b) { return b.p.eval.loss - a.p.eval.loss; }).slice(0, 4);
-    var good = mine.filter(function (x) { return x.p.eval.cls === 'great'; }).slice(0, 2);
+    var good = mine.filter(function (x) { return x.p.eval.cls === 'great' || x.p.eval.cls === 'brilliant'; }).slice(0, 2);
     var key = '';
     bad.concat(good).forEach(function (x) {
       var c = L.CLASSES[x.p.eval.cls];

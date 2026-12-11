@@ -37,11 +37,12 @@
     game.plies.forEach(function (p, i) {
       var s = (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + p.san;
       var c = [];
-      if (p.cls && p.cls !== 'best' && p.cls !== 'forced') {
-        var cl = CL[p.cls];
+      var e = p.eval || p;
+      if (e.cls && e.cls !== 'best' && e.cls !== 'forced') {
+        var cl = CL[e.cls];
         var mine = (i % 2 === 0) === (game.color === 'w');
-        var txt = cl.label + (p.loss >= 5 ? ' (-' + Math.round(p.loss) + ' %)' : '');
-        if (p.best && p.bestSan && p.loss >= 5) txt += ', besser: ' + p.bestSan;
+        var txt = cl.label + (e.loss >= 5 ? ' (-' + Math.round(e.loss) + ' %)' : '');
+        if (e.bestSan && e.loss >= 5) txt += ', besser: ' + e.bestSan;
         c.push((mine ? 'Ich: ' : 'Coach: ') + txt);
       }
       mv.push(s + (c.length ? ' {' + c.join('; ') + '}' : ''));

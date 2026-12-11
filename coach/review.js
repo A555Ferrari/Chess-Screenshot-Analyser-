@@ -17,6 +17,7 @@
 
   /* ---------- Zugklassen ---------- */
   var CLASSES = {
+    brilliant:  { label: 'Brillant',     sym: '!!', color: '#1baca6' },
     great:      { label: 'Starker Zug',  sym: '!',  color: '#3b8fd4' },
     best:       { label: 'Bester Zug',   sym: '★', color: '#5ba03f' },
     excellent:  { label: 'Exzellent',    sym: '✓', color: '#7cb342' },
@@ -116,6 +117,22 @@
     return tags;
   }
 
+  /* Opfer: die gezogene Figur (Wert >= 3) kann danach mit Materialgewinn >= 2 geschlagen werden. */
+  function isSacrifice(Chess, ply) {
+    if (ply.piece === 'p' || ply.piece === 'k') return false;
+    var to = ply.uci.slice(2, 4), c = new Chess(ply.fenAfter);
+    var victim = VAL[ply.piece];
+    if (victim < 3) return false;
+    var caps = c.moves({ verbose: true }).filter(function (m) { return m.to === to && m.captured; });
+    if (!caps.length) return false;
+    caps.sort(function (a, b) { return VAL[a.piece] - VAL[b.piece]; });
+    var cheapest = caps[0];
+    c.move(cheapest);
+    var recapture = c.moves({ verbose: true }).some(function (m) { return m.to === to; });
+    var loss = recapture ? victim - VAL[cheapest.piece] : victim;
+    return loss >= 2;
+  }
+
   /* Bewertet einen Zug. before/after = Analyse-Ergebnisse (Zeilen aus Sicht von Weiss).
    * ply: {uci,color,fenBefore,fenAfter,san,piece,fullmove,legalCount} */
   function classify(Chess, ply, before, after) {
@@ -148,6 +165,9 @@
     else res.cls = 'blunder';
 
     if (loss >= 5) res.tags = tagMove(Chess, ply, before, after, loss);
+    // Brillant: starker Zug, der eine Figur anbietet, in einer nicht schon entschiedenen Stellung
+    var cap = new Chess(ply.fenBefore).get(ply.uci.slice(2, 4));
+    if (loss < 1.5 && winBest <= 92 && winAfter >= 55 && !cap && isSacrifice(Chess, ply)) res.cls = 'brilliant';
     return res;
   }
 
@@ -207,7 +227,7 @@
   root.CoachLogic = {
     winPct: winPct, moveAccuracy: moveAccuracy, classify: classify, summarize: summarize,
     CLASSES: CLASSES, TAGS: TAGS, LEVELS: LEVELS, pickOpponentMove: pickOpponentMove,
-    adaptSkill: adaptSkill, VAL: VAL
+    adaptSkill: adaptSkill, VAL: VAL, isSacrifice: isSacrifice
   };
   if (typeof module !== 'undefined') module.exports = root.CoachLogic;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -77,7 +77,7 @@ If you want an AI assistant such as Claude to look at your games, press **"Für 
 
 - Tested in desktop Chrome (headless) only: a full game with live rating, review, statistics, puzzles, and the import with a simulated Chess.com answer. Safari and iPhone are untested.
 - The real Chess.com API was not called during testing. If the import fails, check the username and that the browser allows requests to `api.chess.com`.
-- The evaluation uses Stockfish 10 at a short time limit, so a rating can differ from Chess.com's game review. Chess.com's "brilliant" label is not reproduced.
+- The evaluation uses Stockfish 10 at a short time limit, so a rating can differ from Chess.com's game review. "Brillant" is approximated: a near-best move that offers a piece (it can be captured with a material gain of 2 or more) in a position that is not already won. Chess.com's own rule is not public, so some moves will differ.
 - A game in progress is lost when you reload the page.
 - Only normal chess (no variants) is imported, from the last two months.
 
